@@ -1,0 +1,182 @@
+diff --git a/game/graphics/opengl_renderer/BucketRenderer.h b/game/graphics/opengl_renderer/BucketRenderer.h
+index 4cfc60dd..8062f6c6 100644
+--- a/game/graphics/opengl_renderer/BucketRenderer.h
++++ b/game/graphics/opengl_renderer/BucketRenderer.h
+@@ -58,6 +58,8 @@ struct SharedRenderState {
+   std::function<void(int)> select_viewport;
+   int current_viewport = -1;
+   int num_viewports = 1;
++  int couch_players = 0;
++  int couch_pair = 0;
+   int viewport_height = 0;
+   int game_screen_height = 0;
+ 
+diff --git a/game/graphics/opengl_renderer/OpenGLRenderer.cpp b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
+index 37c92257..092d4a8a 100644
+--- a/game/graphics/opengl_renderer/OpenGLRenderer.cpp
++++ b/game/graphics/opengl_renderer/OpenGLRenderer.cpp
+@@ -2104,6 +2104,34 @@ void OpenGLRenderer::do_pcrtc_effects(float alp,
+   glDisable(GL_BLEND);
+   glViewport(render_state->draw_offset_x, render_state->draw_offset_y, render_state->draw_region_w,
+              render_state->draw_region_h);
++  // Keep the other pair's last completed image. The tag is part of this DMA
++  // packet so dropped frames never swap the two rows.
++  const int count = render_state->couch_players;
++  if (render_state->num_viewports == 2 && (count == 3 || count == 4)) {
++    const int w = window_blit_src->width, h = window_blit_src->height;
++    if (!m_couch.valid || !m_couch.matches(w, h, 1)) {
++      m_couch.clear();
++      m_couch = make_fbo(w, h, 1, false);
++      m_couch_players = 0;
++    }
++    const bool lower = render_state->couch_pair == 1;
++    const bool solo = lower && count == 3;
++    glDisable(GL_SCISSOR_TEST);
++    glBindFramebuffer(GL_READ_FRAMEBUFFER, window_blit_src->fbo_id);
++    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_couch.fbo_id);
++    if (m_couch_players != count) {
++      const GLfloat black[] = {0, 0, 0, 1};
++      glClearBufferfv(GL_COLOR, 0, black);
++      m_couch_players = count;
++    }
++    glBlitFramebuffer(0, 0, solo ? w / 2 : w, h,
++                      solo ? w / 4 : 0, lower ? 0 : h / 2,
++                      solo ? 3 * w / 4 : w, lower ? h / 2 : h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
++    window_blit_src = &m_couch;
++  } else if (m_couch_players) {
++    m_couch.clear();
++    m_couch_players = 0;
++  }
+   glBindTexture(GL_TEXTURE_2D, *window_blit_src->tex_id);
+   glBindFramebuffer(GL_FRAMEBUFFER, 0);
+ 
+diff --git a/game/graphics/opengl_renderer/OpenGLRenderer.h b/game/graphics/opengl_renderer/OpenGLRenderer.h
+index 27ce0466..e867f87f 100644
+--- a/game/graphics/opengl_renderer/OpenGLRenderer.h
++++ b/game/graphics/opengl_renderer/OpenGLRenderer.h
+@@ -157,6 +157,8 @@ class OpenGLRenderer {
+ 
+     Fbo* render_fbo = nullptr;  // the selected fbo from the three above to use for rendering
+   } m_fbo_state;
++  Fbo m_couch;
++  int m_couch_players = 0;
+ 
+   GLuint screen_vao = 0;  // vertex array object for a screen-space draw
+   GLuint screen_vbo = 0;  // vertex buffer object for a screen-space draw
+diff --git a/game/graphics/opengl_renderer/VisDataHandler.cpp b/game/graphics/opengl_renderer/VisDataHandler.cpp
+index b7ae547f..a6590ebe 100644
+--- a/game/graphics/opengl_renderer/VisDataHandler.cpp
++++ b/game/graphics/opengl_renderer/VisDataHandler.cpp
+@@ -44,6 +44,8 @@ void VisDataHandler::render(DmaFollower& dma,
+   render_state->game_screen_height = 0;
+   render_state->current_viewport = -1;
+   render_state->num_viewports = 1;
++  render_state->couch_players = 0;
++  render_state->couch_pair = 0;
+   if (dma.current_tag_offset() == render_state->next_bucket) {
+     return;
+   }
+@@ -94,6 +96,8 @@ void VisDataHandler::render(DmaFollower& dma,
+         ASSERT(rect_dma.size_bytes == sizeof(m_viewport_rect[vp]));
+         memcpy(m_viewport_rect[vp], rect_dma.data, sizeof(m_viewport_rect[vp]));
+         render_state->game_screen_height = m_viewport_rect[vp][5];
++        render_state->couch_players = m_viewport_rect[vp][6];
++        render_state->couch_pair = m_viewport_rect[vp][7];
+       }
+       m_num_viewports = vp + 1;
+       render_state->num_viewports = m_num_viewports;
+diff --git a/game/kernel/common/kmachine.cpp b/game/kernel/common/kmachine.cpp
+index 33b4d650..575beb99 100644
+--- a/game/kernel/common/kmachine.cpp
++++ b/game/kernel/common/kmachine.cpp
+@@ -39,7 +39,7 @@ u32 modsrc;
+ u32 reboot_iop;
+ 
+ const char* init_types[] = {"fakeiso", "deviso", "iso_cd"};
+-u8 pad_dma_buf[2 * SCE_PAD_DMA_BUFFER_SIZE];
++u8 pad_dma_buf[4 * SCE_PAD_DMA_BUFFER_SIZE];
+ 
+ // added
+ u32 vif1_interrupt_handler = 0;
+diff --git a/game/system/hid/input_manager.cpp b/game/system/hid/input_manager.cpp
+index 5a74cede..07eab394 100644
+--- a/game/system/hid/input_manager.cpp
++++ b/game/system/hid/input_manager.cpp
+@@ -52,10 +52,12 @@ InputManager::InputManager(SDL_Window* window)
+     } else {
+       lg::error("Could not find SDL Controller DB at path `{}`", mapping_path);
+     }
+-    // Initialize atleast 2 ports, because that's normal for Jak
++    // Reserve the local ports before GOAL opens them.
+     // more will be allocated if more controllers are found
+     m_data[0] = std::make_shared<PadData>();
+     m_data[1] = std::make_shared<PadData>();
++    m_data[2] = std::make_shared<PadData>();
++    m_data[3] = std::make_shared<PadData>();
+     m_keyboard = KeyboardDevice(m_settings);
+     m_mouse = MouseDevice(m_window, m_settings);
+ 
+@@ -103,38 +105,35 @@ void InputManager::refresh_device_list() {
+           continue;
+         }
+         m_available_controllers.push_back(controller);
+-        // By default, controller port mapping is on a first-come-first-served basis
+-        //
+-        // However, we will use previously saved controller port mappings to take precedence
+-        // For example, if you previous set your PS5 controller to be port 0, then even
+-        // if another controller is detected first, the PS5 controller should be assigned as
+-        // expected.
+-        if (m_settings->controller_port_mapping.find(controller->get_guid()) !=
+-            m_settings->controller_port_mapping.end()) {
+-          // Though it's possible for a user to assign multiple controllers to the same port, so the
+-          // last one wins
+-          m_controller_port_mapping[m_settings->controller_port_mapping.at(
+-              controller->get_guid())] = i;
+-        } else {
+-          m_controller_port_mapping[m_available_controllers.size() - 1] = i;
+-          m_settings->controller_port_mapping[controller->get_guid()] =
+-              m_available_controllers.size() - 1;
+-        }
+-        // Allocate a PadData if this is a new port
+-        if (m_data.find(i) == m_data.end()) {
+-          m_data[i] = std::make_shared<PadData>();
++        // Identical devices share a GUID. Assign each physical device exactly once.
++        const int device = int(m_available_controllers.size()) - 1;
++        const auto saved = m_settings->controller_port_mapping.find(controller->get_guid());
++        int port = saved == m_settings->controller_port_mapping.end() ? device : saved->second;
++        if (port < 0 || port > 3 || m_controller_port_mapping.count(port)) {
++          port = 0;
++          while (m_controller_port_mapping.count(port)) ++port;
+         }
++        m_controller_port_mapping[port] = device;
++        if (!m_data.count(port)) m_data[port] = std::make_shared<PadData>();
+       }
+-      // If the controller that was last selected to be port 0 is around, prioritize it
+-      if (!m_settings->last_selected_controller_guid.empty()) {
+-        for (size_t i = 0; i < m_available_controllers.size(); i++) {
+-          const auto& controller_guid = m_available_controllers.at(i)->get_guid();
+-          if (controller_guid == m_settings->last_selected_controller_guid) {
+-            m_controller_port_mapping[0] = i;
+-            m_settings->controller_port_mapping[controller_guid] = 0;
+-            break;
++      // Move the preferred controller to P1 without duplicating its input.
++      for (int id = 0; id < int(m_available_controllers.size()); ++id) {
++        if (m_available_controllers[id]->get_guid() != m_settings->last_selected_controller_guid)
++          continue;
++        for (auto& entry : m_controller_port_mapping) {
++          if (entry.second != id) continue;
++          if (entry.first != 0) {
++            if (m_controller_port_mapping.count(0)) {
++              std::swap(entry.second, m_controller_port_mapping.at(0));
++            } else {
++              const auto old = entry.first;
++              m_controller_port_mapping.erase(old);
++              m_controller_port_mapping[0] = id;
++            }
+           }
++          break;
+         }
++        break;
+       }
+     }
+     if (m_available_controllers.empty()) {
