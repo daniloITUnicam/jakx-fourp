@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "sourceName": "daniloITUnicam-FourP",
-  "lastUpdated": "2026-12-28T14:18:27Z",
+  "lastUpdated": "2026-12-29T00:48:04Z",
   "texturePacks": {},
   "mods": {
     "fourp": {
@@ -24,6 +24,13 @@
         }
       },
       "versions": [
+        {
+          "version": "0.3.0",
+          "publishedDate": "2026-12-29T00:48:04Z",
+          "assets": {
+            "windows": "https://github.com/daniloITUnicam/jakx-fourp/releases/download/v0.3.0/JakX-FourP.zip"
+          }
+        },
         {
           "version": "0.2.0",
           "publishedDate": "2026-12-28T14:18:27Z",
