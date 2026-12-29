@@ -4,6 +4,7 @@ import sys
 import re
 import json
 import garage
+import offline
 
 PAD = "engine/ps2/pad.gc"
 VP = "engine/gfx/viewport.gc"
@@ -18,6 +19,9 @@ FILES = [PAD,VP,BG,CAM,NET,MENU,LOBBY,CAR+".gc",CAR+"-ai.gc",CAR+"-race.gc"]
 WORLD = "engine/net/net-world.gc"
 HUD = [CAR+"-hud.gc", "levels/common/hud-widgets.gc"]
 FILES += [WORLD, *HUD]
+FILES += [offline.IND, offline.PLAYER, offline.SOUND, offline.MAIN, offline.RESULT]
+CASH = "levels/common/hud-cash.gc"
+FILES.extend([CASH,offline.VNET,offline.DM])
 FILES.append("game.gp")
 TEXT_PROJECT = "game/assets/jakx/game_text.gp"
 LABELS = {
@@ -230,6 +234,15 @@ def apply(data, source=None):
     for method in ['update-human-slots','update-ai-slots']:
         edit(LOBBY,'  (none)\n  )',clamp+'  (none)\n  )','(defmethod '+method+' ')
     garage.apply(edit,after,PAD,WORLD,LOBBY)
+    offline.apply(files)
+    offline.align(files)
+    offline.panels(files)
+    offline.audio(files)
+    offline.isolate(files)
+    # Display each driver's stats without redirecting the two profile payouts.
+    edit(CASH, '(update-stat-text this (-> this stat-type) s5-0)', """(let* ((id (+ 16 (view-get-active-index)))
+             (extra (and (= *master-mode* 'game) (= *four-pair* 0) (four-extra? id) (-> *net-players* id))))
+        (update-stat-text this (-> this stat-type) (if extra (-> *net-players* id) s5-0)))""")
     for name,s in files.items():
         path=target/name
         path.parent.mkdir(parents=True,exist_ok=True)

@@ -10,7 +10,7 @@ Add this mod source in OpenGOAL Launcher, then install FourP under Jak X.
 https://raw.githubusercontent.com/daniloITUnicam/jakx-fourp/main/mods.json
 ```
 
-For manual installation, [download JakX-FourP.zip](https://github.com/daniloITUnicam/jakx-fourp/releases/download/v0.2.0/JakX-FourP.zip) and import it from local files in the Jak X Mods menu. Both methods require your own installed copy of Jak X.
+For manual installation, [download JakX-FourP.zip](https://github.com/daniloITUnicam/jakx-fourp/releases/download/v0.3.0/JakX-FourP.zip) and import it from local files in the Jak X Mods menu. Both methods require your own installed copy of Jak X.
 
 ## Play
 
@@ -19,7 +19,15 @@ For manual installation, [download JakX-FourP.zip](https://github.com/daniloITUn
 3. Choose Exhibition, Offline, then **Multiplayer**.
 4. In event setup, choose a race supporting CPU opponents. The **Players** row replaces Screen Mode just below Performance. Press **Right** once to change 2 to 3 or twice for 4. Left steps back. Both new labels follow the in-game text language across all 22 options.
 5. Confirm P1 and P2. The garage opens again for P3 and, in a four-player race, P4. Each player can cycle through unlocked drivers and choose a car. Confirm with Cross. Triangle from P3 returns to P2, and Triangle from P4 returns to P3. A driver already taken by another player cannot be confirmed.
-6. The CPU counter includes the seats used by the extra drivers. For a human-only grid, choose one CPU for 3P or two for 4P.
+6. The CPUs setting counts computer opponents only. Choose zero for a human-only grid.
+
+### Offline Deathmatch in v0.3.0
+
+Offline Deathmatch arenas with the standard five-CPU limit support up to eight competitors. Four people can play against four CPUs, or three against five. CPUs can use locked drivers without changing your save. Each CPU gets a distinct driver. The two extra cars share existing chassis resources. The engine only loads six driver models, so the two additional drivers may be missing from the cockpit. Other modes keep their original grid limits.
+
+Each screen has its own score and weapon state. Sound positioning uses the upper pair of cameras for a stable stereo mix. Health markers use the driver's seat as an anchor. The minimum size at distance is 82% of the close-up size.
+
+Deathmatch shows the arena intro on both rows. In shared columns, FourP disables the original kill banner and pickup pulses to prevent them from appearing on the wrong screen. Personal fades only affect the upper driver. The game still has two profile balances. Extra players can see their match statistics but do not earn separate profile credits.
 
 P1 and P2 occupy the top row. P3 is centered underneath in 3P. In 4P the lower row shows P3 on the left and P4 on the right. To disable the mod, launch the standard game.
 
